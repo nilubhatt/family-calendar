@@ -72,13 +72,21 @@ Each of you gets an email titled **Your Family Calendar sign-in** with a tempora
 
 ## Updating later
 
-Download the new ZIP, upload it in CloudShell, and run:
+In CloudShell, remove the old ZIP first so the upload keeps its name:
 
 ```
-rm -rf family-calendar-main && unzip family-calendar-main.zip && cd family-calendar-main
-npm ci --omit=dev
-sam deploy
+rm -f ~/family-calendar-main.zip
 ```
+
+Download the new ZIP, upload it in CloudShell, and run this. It keeps your saved deploy answers (samconfig.toml):
+
+```
+cd ~ && cp family-calendar-main/samconfig.toml ~/samconfig.keep
+rm -rf family-calendar-main && unzip -q family-calendar-main.zip && cp ~/samconfig.keep family-calendar-main/samconfig.toml
+cd family-calendar-main && npm ci --omit=dev && sam deploy
+```
+
+The changes should list only the app function as Modify. If anything shows Delete or Replace, answer n and check first.
 
 Your events are kept.
 

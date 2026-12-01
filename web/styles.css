@@ -207,7 +207,12 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; text-wrap: ba
 /* month */
 .month-nav { display: flex; align-items: center; gap: 4px; margin: 14px 0 10px; }
 .month-nav h2 { flex: 1; font-size: 24px; margin: 0 0 0 4px; }
-.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; background: var(--surface); border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow-sm); }
+.grid { touch-action: pan-y; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; background: var(--surface); border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow-sm); }
+.grid.slide-next { animation: slide-next .22s ease-out; }
+.grid.slide-prev { animation: slide-prev .22s ease-out; }
+@keyframes slide-next { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes slide-prev { from { transform: translateX(-24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .grid.slide-next, .grid.slide-prev { animation: none; } }
 .grid .wd { font-size: 11px; color: var(--muted); text-align: center; padding: 4px 0; font-weight: 700; letter-spacing: 0.06em; }
 .cell { min-height: 52px; border: 0; background: none; border-radius: 12px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .cell.other { opacity: 0.35; }

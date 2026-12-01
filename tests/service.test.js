@@ -43,6 +43,26 @@ test('someone added to the setup after the first start still gets invited, once'
   assert.deepEqual(await db.listInvites(SAB.email), []); // not invited a second time
 });
 
+test('Family is added to a calendar made before it existed, once, and keeps the old people', async () => {
+  const db = S.memoryDb();
+  const svc = S.createService({ db, now: () => Date.parse('2026-12-01T15:00:00Z'), notify: async () => {} });
+  const people = [{ email: NIL.email, name: 'Nil', role: 'parent' }];
+  await db.putSys('SEEDED', { at: 'before' });
+  await db.putGroup({ gid: 'home', name: 'Home', tz: 'America/Chicago', settings: {},
+    tags: S.DEFAULT_TAGS.filter((t) => t.id !== 'family').map((t) => (t.id === 'jishu' ? { ...t, label: 'Jishu B' } : t)) });
+  await svc.ensureSeed({ people });
+  let tags = (await db.getGroup('home')).tags;
+  assert.deepEqual(tags.map((t) => t.id), ['jishu', 'bishu', 'kids', 'sabrina', 'parents', 'family']);
+  assert.equal(tags[0].label, 'Jishu B'); // edits kept
+  await db.putGroup({ ...(await db.getGroup('home')), tags: tags.filter((t) => t.id !== 'family') });
+  await svc.ensureSeed({ people });
+  tags = (await db.getGroup('home')).tags;
+  assert.equal(tags.some((t) => t.id === 'family'), false); // removed later: stays removed
+  await svc.me(NIL);
+  await svc.createEvent(NIL, 'home', { title: 'Zoo', date: '2026-12-05', allDay: true, tags: ['family'] }).then(
+    () => assert.fail('family was removed'), (e) => assert.match(e.message, /Pick who it is for/));
+});
+
 test('parent adds event: others alerted, default heads-up 60', async () => {
   const { svc, sent } = await setup();
   const ev = await svc.createEvent(NIL, 'home', swim);

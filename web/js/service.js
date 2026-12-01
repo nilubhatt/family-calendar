@@ -25,6 +25,7 @@
     { id: 'kids', label: 'Both kids', color: '#7c3aed', forCaregiver: true, note: 'Both Jishu and Bishu.' },
     { id: 'sabrina', label: 'Sabrina', color: '#ea580c', forCaregiver: true, note: "Sabrina's own plans, like time off, leaving early or needing the car." },
     { id: 'parents', label: 'Nil & Marian', color: '#db2777', forCaregiver: false, note: 'Plans for the two parents, like date nights. Sabrina is with the kids.' },
+    { id: 'family', label: 'Family', color: '#0d9488', forCaregiver: false, note: 'All four of us going somewhere together: Nil, Marian, Jishu and Bishu.' },
   ];
 
   class AppError extends Error {
@@ -277,6 +278,16 @@
       const add = seed.people.filter((p) => p.email && !done.includes(p.email.toLowerCase()));
       for (const p of add) await db.putInvite({ email: p.email.toLowerCase(), gid, role: p.role, name: p.name });
       if (add.length) await db.putSys('SEEDED_PEOPLE', done.concat(add.map((p) => p.email.toLowerCase())));
+      // Add people that came with an update (like Family) to a calendar that already exists, once each,
+      // so one removed later doesn't come back.
+      const group = await db.getGroup(gid);
+      if (group && !seed.tags) {
+        const known = (await db.getSys('SEEDED_TAGS')) || ['jishu', 'bishu', 'kids', 'sabrina', 'parents'];
+        const newTags = DEFAULT_TAGS.filter((t) => !known.includes(t.id) && !group.tags.some((g) => g.id === t.id));
+        if (newTags.length) { group.tags = group.tags.concat(newTags); await db.putGroup(group); }
+        const all = Array.from(new Set(known.concat(DEFAULT_TAGS.map((t) => t.id))));
+        if (all.length !== known.length) await db.putSys('SEEDED_TAGS', all);
+      }
       return fresh;
     }
 

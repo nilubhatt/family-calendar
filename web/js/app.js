@@ -50,6 +50,7 @@
   function photoSrc(key) {
     if (st.photos[key]) return st.photos[key];
     if (key === 'sabrina') return ASSETS.sabrina || 'img/avatar-sabrina.svg';
+    if (key === 'family') return st.photos.cover || null; // the photo across the top, until Family gets its own
     return null;
   }
   const initials = (label) => String(label).split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -264,7 +265,10 @@
       <div class="actions"><button class="btn primary small" data-act="drafts">Review</button></div></div>`;
   }
 
-  const passes = (ev) => !st.filter || ev.tags.includes(st.filter) || (st.filter !== 'kids' && ev.tags.includes('kids') && (st.filter === 'jishu' || st.filter === 'bishu'));
+  // A person's filter also shows the group events they're part of: Both kids for each boy, Family for all four.
+  const passes = (ev) => !st.filter || ev.tags.includes(st.filter) ||
+    (ev.tags.includes('kids') && (st.filter === 'jishu' || st.filter === 'bishu')) ||
+    (ev.tags.includes('family') && ['jishu', 'bishu', 'kids', 'parents'].includes(st.filter));
 
   function itemHtml(inst) {
     const ev = inst.ev;
@@ -355,7 +359,7 @@
       const cover = `<span class="cover-thumb" style="${esc(heroPattern())}">${st.photos.cover ? `<img src="${esc(st.photos.cover)}" alt="">` : ''}</span>`;
       parent += `<div class="section"><h2>Photos</h2><p>Each face shows on that person's events. Everyone sees them; only you and ${esc(st.data.members.filter((m) => m.role === 'parent' && m.sub !== st.data.me.sub).map((m) => m.name).join(', ') || 'the other parent')} can change them.${api.preview ? ' In this preview, photos you add stay on this page only.' : ''}</p>
         <div class="card">${row('cover', cover, 'Across the top', 'A wide family photo works best')}
-        ${tags().map((t) => row(t.id, t.id === 'kids' && !photoSrc('kids') ? faces({ tags: ['kids'] }, 48) : av(t.id, 48), tagLabel(t.id), t.id === 'sabrina' && !st.photos.sabrina ? 'Drawn avatar for now' : '')).join('')}</div>
+        ${tags().map((t) => row(t.id, t.id === 'kids' && !photoSrc('kids') ? faces({ tags: ['kids'] }, 48) : av(t.id, 48), tagLabel(t.id), t.id === 'sabrina' && !st.photos.sabrina ? 'Drawn avatar for now' : t.id === 'family' && !st.photos.family && st.photos.cover ? 'Using the photo across the top' : '')).join('')}</div>
         <input type="file" id="p-file" accept="image/*" hidden></div>`;
       const hu = (st.data.group.settings && st.data.group.settings.headsUp) || 60;
       parent += `<div class="section"><h2>Who events are for</h2><p>Claude reads these notes to file things under the right person.</p>
@@ -598,6 +602,17 @@
     try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await api.savePush(sub.toJSON()); } catch (e) { /* next time */ }
   }
 
+  // Moves the month view; 0 jumps back to today. A swipe slides the new month in from the side it came from.
+  function shiftMonth(step) {
+    if (!step) { st.month = today().slice(0, 7); st.day = today(); } else {
+      const [y, m] = st.month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + step, 1));
+      st.month = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); st.day = null;
+    }
+    render();
+    const g = document.querySelector('.grid');
+    if (g && step) { g.classList.add(step > 0 ? 'slide-next' : 'slide-prev'); }
+  }
+
   /* ---------- actions ---------- */
   async function act(name, el) {
     const s = st.sheet;
@@ -605,14 +620,7 @@
       case 'as': await api.switchUser(el.dataset.name); st.sheet = null; st.view = 'upcoming'; st.filter = null; await loadAll(); return;
       case 'view': st.view = el.dataset.view; render(); window.scrollTo(0, 0); return;
       case 'filter': st.filter = el.dataset.tag || null; render(); return;
-      case 'month': {
-        const step = Number(el.dataset.step);
-        if (!step) { st.month = today().slice(0, 7); st.day = today(); } else {
-          const [y, m] = st.month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + step, 1));
-          st.month = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); st.day = null;
-        }
-        render(); return;
-      }
+      case 'month': shiftMonth(Number(el.dataset.step)); return;
       case 'day': st.day = el.dataset.date; render(); return;
       case 'new': openSheet({ type: 'edit', date: st.view === 'month' ? st.day || undefined : undefined }); return;
       case 'open': openDetail(el.dataset.id, el.dataset.date); return;
@@ -761,6 +769,28 @@
     submit(form.dataset.form, form);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.sheet) closeSheet(); });
+
+  // Swipe the month grid left or right to change month (fingers), or scroll sideways (trackpad).
+  let swipe = null;
+  document.addEventListener('touchstart', (e) => {
+    if (st.view !== 'month' || st.sheet || e.touches.length !== 1 || !e.target.closest('.grid, .month-nav')) { swipe = null; return; }
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!swipe) return;
+    const t = e.changedTouches[0]; const dx = t.clientX - swipe.x; const dy = t.clientY - swipe.y; swipe = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); shiftMonth(dx < 0 ? 1 : -1); }
+  });
+  let wheelAt = 0, wheelX = 0, wheelLock = 0;
+  document.addEventListener('wheel', (e) => {
+    if (st.view !== 'month' || st.sheet || !e.target.closest('.grid') || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const n = Date.now();
+    if (n < wheelLock) return; // one month per flick, ignoring the trackpad's coasting
+    if (n - wheelAt > 300) wheelX = 0;
+    wheelAt = n; wheelX += e.deltaX;
+    if (Math.abs(wheelX) > 80) { shiftMonth(wheelX > 0 ? 1 : -1); wheelX = 0; wheelLock = n + 600; }
+  }, { passive: false });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.data) refresh().catch(() => {}); });
   setInterval(() => { if (document.visibilityState === 'visible' && st.data && !st.sheet) refresh().catch(() => {}); }, 60000);
 

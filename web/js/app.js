@@ -376,7 +376,7 @@
 
   function tabsBar() {
     const tab = (v, label, ic) => `<button data-act="view" data-view="${v}" aria-current="${st.view === v ? 'page' : 'false'}">${icon(ic)}${label}</button>`;
-    const ask = isParent() ? `<button data-act="ask">${icon('spark')}Ask Claude</button>` : '';
+    const ask = `<button data-act="ask">${icon('spark')}Ask Claude</button>`;
     return `<nav class="tabs"><div class="inner">${tab('upcoming', 'Upcoming', 'list')}${tab('month', 'Month', 'cal')}${ask}${tab('settings', 'Settings', 'gear')}</div></nav>`;
   }
 
@@ -502,7 +502,7 @@
       const lines = r.applied.map((a) => a.error ? `<li>Couldn't add ${esc(a.title || 'one item')}: ${esc(a.error)}</li>` :
         `<li><button class="link" data-act="open" data-id="${esc(a.event.id)}" data-date="${esc(a.event.date)}"><b>${{ create: 'Added', update: 'Changed', delete: 'Suggested cancelling' }[a.action]}:</b> ${esc(a.event.title)}, ${esc(S.fmtWhen(a.event))}</button></li>`).join('');
       result = `<div class="result">${r.summary ? `<div>${esc(r.summary)}</div>` : ''}${r.question ? `<div><b>${esc(r.question)}</b></div>` : ''}
-        ${lines ? `<ul>${lines}</ul><div class="who" style="margin-top:8px">These are drafts: Sabrina sees them now, and you can approve them later.</div>` : ''}</div>`;
+        ${lines ? `<ul>${lines}</ul><div class="who" style="margin-top:8px">${isParent() ? 'These are drafts: Sabrina sees them now, and you can approve them later.' : "They're on the calendar now, and Nil and Marian will check them."}</div>` : ''}</div>`;
     }
     return head('Ask Claude') + `<form data-form="ask">
       <div class="field"><label for="a-text" class="visually-hidden">What's happening</label>

@@ -503,7 +503,6 @@
     /* ---- Claude ---- */
     async function runAssistant(user, gid, input) {
       const { m, group } = await memberOf(user, gid);
-      if (!isParent(m)) throw forbidden('Only Nil and Marian can use Claude here for now');
       if (!assistant) throw new AppError(503, 'Claude is not set up yet');
       const text = str(input && input.text, 20000);
       const files = ((input && input.files) || []).slice(0, 8);
@@ -533,7 +532,7 @@
             const ev = baseEvent(group, m, Object.assign(data, { draft: true, source: 'claude' }));
             await db.putEvent(ev, 0);
             await alertChange(group, m, ev, 'created');
-            results.push({ action: 'create', event: ev });
+            results.push({ action: 'create', event: shape(ev, m) });
           } else if (c.action === 'update') {
             const cur = await getLive(group.gid, c.eventId);
             const data = cleanInput(fromProposal(c, cur), group, 'parent', cur);
@@ -543,14 +542,14 @@
               changedBy: m.sub, changedAt: t, changeNote: note, changeDate: null, version: cur.version + 1, rev: cur.rev + 1, before: pick(cur) });
             await db.putEvent(ev, cur.rev);
             await alertChange(group, m, ev, 'updated', { note });
-            results.push({ action: 'update', event: ev, note });
+            results.push({ action: 'update', event: shape(ev, m), note });
           } else if (c.action === 'delete') {
             const cur = await getLive(group.gid, c.eventId);
             // Sabrina keeps seeing it until a parent accepts the cancellation.
             const ev = Object.assign({}, cur, { draft: true, pendingDelete: true, rev: cur.rev + 1, updatedAt: iso(now()) });
             await db.putEvent(ev, cur.rev);
             await alertChange(group, m, ev, 'updated', { parentsOnly: true, note: 'Suggested cancellation' });
-            results.push({ action: 'delete', event: ev });
+            results.push({ action: 'delete', event: shape(ev, m) });
           }
         } catch (e) {
           results.push({ action: c.action, error: e.message, title: c.title || null });

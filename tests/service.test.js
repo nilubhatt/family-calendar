@@ -63,6 +63,22 @@ test('Family is added to a calendar made before it existed, once, and keeps the 
     () => assert.fail('family was removed'), (e) => assert.match(e.message, /Pick who it is for/));
 });
 
+test('Sabrina can ask Claude: her events are drafts for the parents, and she sees them as normal', async () => {
+  const assistant = { propose: async (ctx) => {
+    assert.equal(ctx.userName, 'Sabrina');
+    return { summary: 'Added picture day', changes: [{ action: 'create', eventId: null, title: 'Picture day', date: '2026-12-09', endDate: null,
+      allDay: true, start: null, end: null, tags: ['jishu'], repeatFreq: null, repeatUntil: null, location: null, notes: null, headsUpMinutes: null }] };
+  } };
+  const { svc, sent } = await setup(undefined, assistant);
+  const r = await svc.runAssistant(SAB, 'home', { text: 'Jishu picture day Dec 9' });
+  assert.equal(r.applied.length, 1);
+  assert.equal(r.applied[0].event.draft, undefined); // shaped for Sabrina
+  const id = r.applied[0].event.id;
+  assert.equal((await svc.bootstrap(NIL, 'home')).events.find((e) => e.id === id).draft, true);
+  assert.equal(sent.find((s) => s.subs[0] === 'u-nil').title, 'Draft to review: Picture day');
+  assert.equal(sent.some((s) => s.subs[0] === 'u-sab'), false); // not alerted about her own note
+});
+
 test('parent adds event: others alerted, default heads-up 60', async () => {
   const { svc, sent } = await setup();
   const ev = await svc.createEvent(NIL, 'home', swim);
@@ -110,7 +126,6 @@ test('Claude drafts: parents see draft label, Sabrina sees a normal event with a
   assert.equal(sent.find((s) => s.subs[0] === 'u-mar').title, 'Draft to review: Early release');
   const nil = await svc.bootstrap(NIL, 'home');
   assert.equal(nil.events.find((e) => e.id === id).draft, true);
-  await assert.rejects(svc.runAssistant(SAB, 'home', { text: 'x' }), /Only Nil and Marian/);
   // Approving does not re-alert Sabrina.
   const before = sent.length;
   await svc.approve(MAR, 'home', [id]);

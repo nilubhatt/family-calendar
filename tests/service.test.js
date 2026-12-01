@@ -29,6 +29,20 @@ test('seed claims invites into one household with roles', async () => {
   await assert.rejects(svc.bootstrap({ sub: 'stranger' }, 'home'), /not in this calendar/);
 });
 
+test('someone added to the setup after the first start still gets invited, once', async () => {
+  const db = S.memoryDb();
+  const svc = S.createService({ db, now: () => Date.parse('2026-12-01T15:00:00Z'), notify: async () => {} });
+  const two = [{ email: NIL.email, name: 'Nil', role: 'parent' }, { email: MAR.email, name: 'Marian', role: 'parent' }];
+  assert.equal(await svc.ensureSeed({ people: two }), true);
+  await svc.me(NIL);
+  assert.deepEqual((await svc.me(SAB)).groups, []);
+  assert.equal(await svc.ensureSeed({ people: [...two, { email: 'Sabrina@Example.com', name: 'Sabrina', role: 'caregiver' }] }), false);
+  assert.deepEqual((await svc.me(SAB)).groups, [{ gid: 'home', name: 'Home', role: 'caregiver', myName: 'Sabrina' }]);
+  assert.equal((await svc.bootstrap(NIL, 'home')).members.length, 2); // Nil and Sabrina; Marian hasn't signed in yet
+  await svc.ensureSeed({ people: [...two, { email: SAB.email, name: 'Sabrina', role: 'caregiver' }] });
+  assert.deepEqual(await db.listInvites(SAB.email), []); // not invited a second time
+});
+
 test('parent adds event: others alerted, default heads-up 60', async () => {
   const { svc, sent } = await setup();
   const ev = await svc.createEvent(NIL, 'home', swim);

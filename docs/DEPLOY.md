@@ -82,6 +82,16 @@ sam deploy
 
 Your events are kept.
 
+### Adding Sabrina if her email was left blank
+
+Run this in the project folder, with her real email in place of the example. It repeats the other answers because `sam deploy` replaces all of them at once:
+
+```
+sam deploy --parameter-overrides Parent1Email=NIL_EMAIL Parent1Name=Nil Parent2Email=MARIAN_EMAIL Parent2Name=Marian CaregiverEmail=sabrina@example.com CaregiverName=Sabrina TimeZone=America/Chicago ClaudeKeyParameterName=/family-calendar/anthropic-api-key
+```
+
+Type `y` at the change list. She gets the same sign-in email, and the calendar adds her as the nanny the first time she signs in.
+
 ## If something goes wrong
 
 - **The invite email never came:** in the AWS console open **Cognito → User pools → family-calendar → Users**, pick the person, and choose **Reset password** or resend the invite.

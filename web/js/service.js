@@ -265,14 +265,19 @@
 
     /* ---- claim invites / seed ---- */
     async function ensureSeed(seed) {
-      if (!seed || !(await db.putSys('SEEDED', { at: iso(now()) }, true))) return false;
+      if (!seed) return false;
       const gid = seed.gid || 'home';
-      await db.putGroup({ gid, name: seed.name || 'Home', tz: seed.tz || cfg.tz, tags: seed.tags || DEFAULT_TAGS,
-        settings: { headsUp: cfg.headsUp }, createdAt: iso(now()) });
-      for (const p of seed.people) {
-        if (p.email) await db.putInvite({ email: p.email.toLowerCase(), gid, role: p.role, name: p.name });
+      const fresh = await db.putSys('SEEDED', { at: iso(now()) }, true);
+      if (fresh) {
+        await db.putGroup({ gid, name: seed.name || 'Home', tz: seed.tz || cfg.tz, tags: seed.tags || DEFAULT_TAGS,
+          settings: { headsUp: cfg.headsUp }, createdAt: iso(now()) });
       }
-      return true;
+      // Invite anyone added to the setup since the last start (like Sabrina, added after the first deploy), once each.
+      const done = (await db.getSys('SEEDED_PEOPLE')) || [];
+      const add = seed.people.filter((p) => p.email && !done.includes(p.email.toLowerCase()));
+      for (const p of add) await db.putInvite({ email: p.email.toLowerCase(), gid, role: p.role, name: p.name });
+      if (add.length) await db.putSys('SEEDED_PEOPLE', done.concat(add.map((p) => p.email.toLowerCase())));
+      return fresh;
     }
 
     async function me(user) {

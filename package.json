@@ -1,0 +1,22 @@
+{
+  "name": "family-calendar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared family calendar for Nil, Marian and Sabrina, with Claude turning rough notes and school flyers into events.",
+  "main": "server/app.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "preview": "node scripts/build-preview.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "@aws-sdk/client-dynamodb": "^3.1181.0",
+    "@aws-sdk/client-ssm": "^3.1181.0",
+    "@aws-sdk/lib-dynamodb": "^3.1181.0",
+    "aws-jwt-verify": "^5.2.1",
+    "web-push": "^4.0.0"
+  }
+}

@@ -14,6 +14,7 @@ A private calendar for Nil, Marian and Sabrina. Its one job is to make sure plan
 - **Heads-up before each event** for Sabrina, an hour before by default (7 AM for all-day events). It can be changed per event.
 - **Tags, color-coded:** Jishu, Bishu, Both kids, Sabrina (personal) and Nil & Marian (date nights). Sabrina can't use the Nil & Marian tag.
 - **Repeating events** (daily, weekdays, weekly, every 2 weeks, monthly, yearly), with "this day only" or "every time" when you change or delete one.
+- **Photos:** each person's face shows on their events, and a family photo goes across the top. Nil and Marian change them in Settings. Sabrina has a drawn avatar until there's a photo. Photos live in the app's own database, never in the code.
 - **Groups:** a Home group to start. More groups can be added later, each private from the others.
 - No in-app voice and no email-forwarding address, as agreed.
 
@@ -65,5 +66,5 @@ Steps are in [DEPLOY.md](DEPLOY.md).
 
 ## Not done yet
 
-- Not yet deployed or tested against real AWS. The calendar logic has 24 automated tests, and the preview runs the same logic in the browser.
+- Not yet deployed or tested against real AWS. The calendar logic has 25 automated tests, and the preview runs the same logic in the browser.
 - The real Claude call hasn't run yet, since it needs your key.

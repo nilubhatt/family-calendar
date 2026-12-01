@@ -16,6 +16,7 @@
     unseenNudgeMinutes: 30, // tell parents if Sabrina hasn't seen a change after this long
     unseenNudgeWindowHours: 48, // ...and the event is this soon
     tombstoneDays: 14,
+    maxPhotoChars: 350000, // about 260 KB; one DynamoDB item holds 400 KB
   };
 
   const DEFAULT_TAGS = [
@@ -156,7 +157,7 @@
 
   /* ---------------- in-memory db (preview and tests) ---------------- */
   function memoryDb() {
-    const s = { sys: {}, groups: {}, members: {}, invites: {}, events: {}, seen: {}, push: {}, sent: {} };
+    const s = { sys: {}, groups: {}, members: {}, invites: {}, events: {}, seen: {}, push: {}, sent: {}, photos: {} };
     const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
     const k = (...a) => a.join('|');
     return {
@@ -186,6 +187,10 @@
       async listPush(sub) { return Object.values(s.push).filter((p) => p.owner === sub).map(clone); },
       async putPush(sub, rec) { s.push[k(sub, rec.id)] = clone(Object.assign({ owner: sub }, rec)); },
       async deletePush(sub, id) { delete s.push[k(sub, id)]; },
+      async listPhotos(gid) { return Object.values(s.photos).filter((p) => p.gid === gid).map(clone); },
+      async listPhotoVersions(gid) { return Object.values(s.photos).filter((p) => p.gid === gid).map((p) => ({ key: p.key, v: p.v })); },
+      async putPhoto(p) { s.photos[k(p.gid, p.key)] = clone(p); },
+      async deletePhoto(gid, key) { delete s.photos[k(gid, key)]; },
       async markSent(gid, key) { const kk = k(gid, key); if (s.sent[kk]) return false; s.sent[kk] = true; return true; },
     };
   }
@@ -317,6 +322,7 @@
         today: localNow(now(), group.tz).date,
         serverTime: iso(now()),
         vapidPublicKey: opts.vapidPublicKey || null,
+        photos: Object.fromEntries((await db.listPhotoVersions(gid)).map((p) => [p.key, p.v])),
       };
       if (isParent(m)) {
         // Whether each caregiver has seen the latest version of each event.
@@ -450,6 +456,24 @@
       }
       await db.putGroup(group);
       return { group: { tags: group.tags, settings: group.settings } };
+    }
+
+    /* ---- photos: a face for each person, and a family photo across the top ---- */
+    const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+    async function getPhotos(user, gid) {
+      await memberOf(user, gid);
+      return { photos: Object.fromEntries((await db.listPhotos(gid)).map((p) => [p.key, { v: p.v, data: p.data }])) };
+    }
+    async function setPhoto(user, gid, key, data) {
+      const { m, group } = await memberOf(user, gid);
+      if (!isParent(m)) throw forbidden('Only parents can change photos');
+      if (key !== 'cover' && !group.tags.some((t) => t.id === key)) throw bad('Unknown photo');
+      if (data == null) { await db.deletePhoto(gid, key); return { ok: true }; }
+      if (typeof data !== 'string' || !PHOTO_RE.test(data)) throw bad('That is not a photo');
+      if (data.length > cfg.maxPhotoChars) throw bad('That photo is too big');
+      const v = hash(data + now());
+      await db.putPhoto({ gid, key, v, data, by: m.sub, at: iso(now()) });
+      return { ok: true, v };
     }
 
     async function savePush(user, rec) {
@@ -620,7 +644,7 @@
       return false;
     }
 
-    return { ensureSeed, me, bootstrap, createEvent, updateEvent, deleteEvent, approve, keep, markSeen, updateSettings,
+    return { ensureSeed, me, bootstrap, createEvent, updateEvent, deleteEvent, approve, keep, markSeen, updateSettings, getPhotos, setPhoto,
       savePush, removePush, runAssistant, tick, cfg };
   }
 

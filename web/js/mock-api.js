@@ -84,6 +84,8 @@
     }
     // Sabrina's own entry pops up for Nil and Marian.
     await svc.createEvent(sab, 'home', { title: 'Leaving at 3, need the car', date: next(5), start: '15:00', tags: ['sabrina'] });
+    // Family photos, when this preview was built with them.
+    for (const [key, data] of Object.entries(window.FC_PREVIEW_PHOTOS || {})) await svc.setPhoto(nil, 'home', key, data);
     seeding = false;
   }
   const ready = seed();
@@ -112,6 +114,8 @@
     seen: wrap((gid, ids) => svc.markSeen(current, gid, ids)),
     settings: wrap((gid, input) => svc.updateSettings(current, gid, input)),
     assistant: wrap((gid, input) => svc.runAssistant(current, gid, input)),
+    photos: wrap((gid) => svc.getPhotos(current, gid)),
+    setPhoto: wrap((gid, key, data) => svc.setPhoto(current, gid, key, data || null)),
     savePush: async () => ({ ok: true }),
     removePush: async () => ({ ok: true }),
   };

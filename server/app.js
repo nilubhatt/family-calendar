@@ -7,8 +7,8 @@ const { createService, AppError } = require('../web/js/service.js');
 
 const WEB = path.join(__dirname, '..', 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; " +
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
   `connect-src 'self' https://cognito-idp.${process.env.AWS_REGION || 'us-east-1'}.amazonaws.com; ` +
   "worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'";
 
@@ -22,7 +22,7 @@ function serveStatic(rawPath) {
   const file = path.normalize(path.join(WEB, rel));
   if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return json(404, { error: 'Not found' });
   const ext = path.extname(file);
-  const binary = ext === '.png' || ext === '.ico';
+  const binary = ext === '.png' || ext === '.ico' || ext === '.woff2';
   const noCache = ext === '.html' || rel === '/sw.js' || ext === '.webmanifest';
   return {
     statusCode: 200,
@@ -84,6 +84,9 @@ function createHandler(depsPromise) {
         if (rest === 'seen' && method === 'POST') return json(200, await svc.markSeen(user, gid, body.ids || []));
         if (rest === 'settings' && method === 'PUT') return json(200, await svc.updateSettings(user, gid, body));
         if (rest === 'assistant' && method === 'POST') return json(200, await svc.runAssistant(user, gid, body));
+        if (rest === 'photos' && method === 'GET') return json(200, await svc.getPhotos(user, gid));
+        if (seg[3] === 'photos' && seg[4] && method === 'PUT') return json(200, await svc.setPhoto(user, gid, seg[4], body.data));
+        if (seg[3] === 'photos' && seg[4] && method === 'DELETE') return json(200, await svc.setPhoto(user, gid, seg[4], null));
       }
       return json(404, { error: 'Not found' });
     } catch (e) {

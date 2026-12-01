@@ -104,6 +104,8 @@
     seen: (gid, ids) => call('POST', g(gid) + '/seen', { ids }),
     settings: (gid, input) => call('PUT', g(gid) + '/settings', input),
     assistant: (gid, input) => call('POST', g(gid) + '/assistant', input),
+    photos: (gid) => call('GET', g(gid) + '/photos'),
+    setPhoto: (gid, key, data) => data ? call('PUT', g(gid) + '/photos/' + encodeURIComponent(key), { data }) : call('DELETE', g(gid) + '/photos/' + encodeURIComponent(key)),
     savePush: (subscription) => call('POST', 'push', { subscription }),
     removePush: (endpoint) => call('DELETE', 'push', { endpoint }),
   };

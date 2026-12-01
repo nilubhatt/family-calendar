@@ -52,6 +52,15 @@ function dynamoDb(tableName, client) {
     async listPush(sub) { return query('USER#' + sub, 'PUSH#'); },
     async putPush(sub, rec) { await put('USER#' + sub, 'PUSH#' + rec.id, { ...rec, owner: sub }); },
     async deletePush(sub, id) { await del('USER#' + sub, 'PUSH#' + id); },
+    async listPhotos(gid) { return query('GROUP#' + gid, 'PHOTO#'); },
+    async listPhotoVersions(gid) {
+      // Just the keys and versions, so the minute-by-minute refresh doesn't pull the pictures.
+      const r = await doc.send(new QueryCommand({ TableName: T, KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
+        ExpressionAttributeValues: { ':p': 'GROUP#' + gid, ':s': 'PHOTO#' }, ProjectionExpression: '#k, v', ExpressionAttributeNames: { '#k': 'key' } }));
+      return r.Items;
+    },
+    async putPhoto(p) { await put('GROUP#' + p.gid, 'PHOTO#' + p.key, p); },
+    async deletePhoto(gid, key) { await del('GROUP#' + gid, 'PHOTO#' + key); },
     async markSent(gid, key, ttlSec) {
       try {
         await put('GROUP#' + gid, 'SENT#' + key, { at: Date.now() }, { ConditionExpression: 'attribute_not_exists(PK)' });

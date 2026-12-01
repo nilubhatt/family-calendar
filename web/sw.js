@@ -1,6 +1,6 @@
 /* Service worker: shows alerts and keeps the app shell for flaky connections. */
-const SHELL = 'fc-shell-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'js/core.js', 'js/service.js', 'js/prompt.js', 'js/api.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const SHELL = 'fc-shell-v2';
+const FILES = ['./', 'index.html', 'styles.css', 'js/core.js', 'js/service.js', 'js/prompt.js', 'js/api.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'fonts/bricolage.woff2', 'fonts/figtree.woff2', 'img/avatar-sabrina.svg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

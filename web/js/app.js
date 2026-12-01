@@ -13,6 +13,7 @@
     month: null, day: null, signin: 'signin', signinEmail: '', busy: false, error: '',
     sheet: null, // { type, ...}
     hidePushHint: false,
+    photos: {}, photoVersions: null, photoKey: null,
   };
 
   /* ---------- helpers ---------- */
@@ -26,6 +27,7 @@
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
     left: '<path d="M15 18l-6-6 6-6"/>',
     right: '<path d="M9 18l6-6-6-6"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
     clip: '<path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -41,6 +43,47 @@
   const today = () => nowLocal().date;
   const canEdit = (ev) => isParent() || ev.createdBy === st.data.me.sub;
   const caregivers = () => st.data.members.filter((m) => m.role !== 'parent');
+  const toMin = (hm) => { const [h, m] = String(hm || '0:0').split(':').map(Number); return h * 60 + m; };
+
+  /* ---------- faces ---------- */
+  const ASSETS = window.FC_ASSETS || {};
+  function photoSrc(key) {
+    if (st.photos[key]) return st.photos[key];
+    if (key === 'sabrina') return ASSETS.sabrina || 'img/avatar-sabrina.svg';
+    return null;
+  }
+  const initials = (label) => String(label).split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  function av(key, size) {
+    const t = tag(key);
+    const src = photoSrc(key);
+    const style = `--c:${esc(t.color)}` + (size ? `;--s:${size}px` : '');
+    return `<span class="av" style="${style}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : esc(initials(tagLabel(key)))}</span>`;
+  }
+  // Faces for an event: its people, with "Both kids" shown as the two boys when there's no photo for it.
+  function faces(ev, size) {
+    let keys = [];
+    for (const k of ev.tags) {
+      if (k === 'kids' && !photoSrc('kids')) keys.push('jishu', 'bishu'); else keys.push(k);
+    }
+    keys = Array.from(new Set(keys)).slice(0, 3);
+    return `<span class="avs" style="${size ? `--s:${size}px` : ''}">${keys.map((k) => av(k)).join('')}</span>`;
+  }
+
+  function readPhotoCache() { try { return JSON.parse(localStorage.getItem('fc.photos') || '{}') || {}; } catch (e) { return {}; } }
+  function writePhotoCache(all) { try { localStorage.setItem('fc.photos', JSON.stringify(all)); } catch (e) { /* full or blocked: fetch again next time */ } }
+  async function syncPhotos() {
+    const want = st.data.photos || {};
+    const sig = JSON.stringify(want);
+    if (sig === st.photoVersions) return;
+    const all = readPhotoCache();
+    let have = all[st.gid] || {};
+    const fresh = Object.keys(want).length === Object.keys(have).length && Object.keys(want).every((k) => have[k] && have[k].v === want[k]);
+    if (!fresh) {
+      try { have = (await api.photos(st.gid)).photos || {}; all[st.gid] = have; writePhotoCache(all); } catch (e) { return; }
+    }
+    st.photos = Object.fromEntries(Object.entries(have).map(([k, p]) => [k, p.data]));
+    st.photoVersions = sig;
+  }
 
   function toast(title, body, from) {
     const el = document.createElement('div');
@@ -73,6 +116,7 @@
     if (!st.gid) return;
     st.data = await api.load(st.gid);
     if (!st.month) st.month = today().slice(0, 7);
+    await syncPhotos();
     render();
     if (!api.preview) maybeResubscribe();
   }
@@ -101,10 +145,52 @@
     }
     const views = { upcoming: upcomingView, month: monthView, settings: settingsView };
     $app.innerHTML = previewBar() +
-      `<header class="top"><h1>${esc(st.data.group.name)} calendar</h1><span class="who">${esc(st.data.me.name)}</span></header>` +
+      hero() + (st.view === 'settings' ? '' : family()) +
       pushHint() + updatesBanner() + draftsBanner() + views[st.view]() + tabsBar() +
       (st.view !== 'settings' ? `<button class="fab" data-act="new" aria-label="Add event">${icon('plus')}</button>` : '');
     renderSheet();
+  }
+
+  function greeting() {
+    const m = nowLocal().minutes;
+    return m < 12 * 60 ? 'Good morning' : m < 17 * 60 ? 'Good afternoon' : 'Good evening';
+  }
+  function nextUp() {
+    const n = nowLocal();
+    return C.instances(live(), n.date, C.addDays(n.date, 30))
+      .find((i) => i.date > n.date || (i.date === n.date && !i.ev.allDay && toMin(i.ev.start) >= n.minutes));
+  }
+  function whenShort(inst) {
+    const n = nowLocal();
+    const time = inst.ev.allDay ? 'all day' : S.fmtTime(inst.ev.start);
+    if (inst.date === n.date) {
+      const mins = toMin(inst.ev.start) - n.minutes;
+      if (mins < 60) return 'in ' + Math.max(1, mins) + ' min';
+      if (mins < 180) return 'in ' + Math.floor(mins / 60) + ' hr' + (mins % 60 >= 30 ? ' 30' : '');
+      return time;
+    }
+    if (inst.date === C.addDays(n.date, 1)) return 'Tomorrow ' + time;
+    return S.fmtDate(inst.date) + ', ' + time;
+  }
+  function heroPattern() {
+    const c = tags().map((t) => t.color);
+    return `--hero-pattern: radial-gradient(circle at 12% 18%, ${c[0] || '#2563eb'}cc, transparent 46%), radial-gradient(circle at 88% 12%, ${c[4] || '#db2777'}bb, transparent 44%), ` +
+      `radial-gradient(circle at 70% 92%, ${c[1] || '#16a34a'}bb, transparent 48%), radial-gradient(circle at 20% 95%, ${c[3] || '#ea580c'}aa, transparent 42%), linear-gradient(135deg, #12372c, #1d4d6b)`;
+  }
+  function hero() {
+    const cover = st.photos.cover;
+    const nx = st.view === 'settings' ? null : nextUp();
+    const next = nx ? `<button class="next" data-act="open" data-id="${esc(nx.ev.id)}" data-date="${esc(nx.date)}">
+        ${faces(nx.ev, 38)}<span class="txt"><span class="lbl">Next up</span><span class="t">${esc(nx.ev.title)}</span></span><span class="when">${esc(whenShort(nx))}</span></button>` : '';
+    return `<header class="hero top" style="${esc(heroPattern())}">
+      <div class="bg ${cover ? '' : 'pattern'}">${cover ? `<img src="${esc(cover)}" alt="">` : ''}</div>
+      <div class="hello">${esc(S.fmtDate(today(), true))}<span class="me">${esc(st.data.group.name)} · ${esc(st.data.me.name)}</span></div>
+      <h1>${esc(greeting())}, ${esc(st.data.me.name)}</h1>${next}</header>`;
+  }
+  function family() {
+    const all = `<button class="person" data-act="filter" data-tag="" aria-pressed="${!st.filter}"><span class="ring"><span class="all">${icon('users')}</span></span>Everyone</button>`;
+    return `<div class="family" role="group" aria-label="Show events for">${all}${tags().map((t) =>
+      `<button class="person" data-act="filter" data-tag="${esc(t.id)}" aria-pressed="${st.filter === t.id}" style="--c:${esc(t.color)}"><span class="ring">${t.id === 'kids' && !photoSrc('kids') ? faces({ tags: ['kids'] }, 52) : av(t.id, 52)}</span>${esc(tagLabel(t.id))}</button>`).join('')}</div>`;
   }
 
   function previewBar() {
@@ -163,9 +249,9 @@
     if (!ids.length) return '';
     const evs = ids.map(byId);
     const items = evs.slice(0, 6).map((ev) => `<li><button class="link" data-act="open" data-id="${esc(ev.id)}" data-date="${esc(ev.changeDate || nextDate(ev))}" ${ev.deleted ? 'disabled' : ''}>
-      <b>${esc(changeLine(ev))}:</b> ${esc(ev.title)}<div class="note">${esc(S.fmtWhen(ev, ev.changeDate || (ev.repeat ? undefined : ev.date)))} · ${esc(ev.updatedByName || ev.createdByName)}</div></button></li>`).join('');
+      ${faces(ev, 34)}<span><b>${esc(changeLine(ev))}:</b> ${esc(ev.title)}<div class="note">${esc(S.fmtWhen(ev, ev.changeDate || (ev.repeat ? undefined : ev.date)))} · ${esc(ev.updatedByName || ev.createdByName)}</div></span></button></li>`).join('');
     const more = evs.length > 6 ? `<div class="note">and ${evs.length - 6} more</div>` : '';
-    return `<div class="banner warn"><h2>${evs.length === 1 ? '1 new or changed' : evs.length + ' new or changed'}</h2><ul>${items}</ul>${more}
+    return `<div class="banner warn"><h2><span class="count">${evs.length}</span> new or changed</h2><ul>${items}</ul>${more}
       <button class="btn primary small" data-act="gotit">Got it</button></div>`;
   }
 
@@ -173,21 +259,17 @@
     if (!isParent()) return '';
     const d = live().filter((e) => e.draft);
     if (!d.length) return '';
-    return `<div class="banner"><h2>${d.length === 1 ? '1 draft from Claude' : d.length + ' drafts from Claude'} to review</h2>
+    return `<div class="banner"><h2><span class="count">${d.length}</span> ${d.length === 1 ? 'draft from Claude' : 'drafts from Claude'} to review</h2>
       <div class="note">Already on everyone's calendar. Approve once you've checked them.</div>
       <div class="actions"><button class="btn primary small" data-act="drafts">Review</button></div></div>`;
   }
 
-  function filters() {
-    const all = `<button class="chip" data-act="filter" data-tag="" aria-pressed="${!st.filter}">Everyone</button>`;
-    return `<div class="filters">${all}${tags().map((t) => `<button class="chip" data-act="filter" data-tag="${esc(t.id)}" aria-pressed="${st.filter === t.id}"><span class="dot" style="background:${esc(t.color)}"></span>${esc(tagLabel(t.id))}</button>`).join('')}</div>`;
-  }
   const passes = (ev) => !st.filter || ev.tags.includes(st.filter) || (st.filter !== 'kids' && ev.tags.includes('kids') && (st.filter === 'jishu' || st.filter === 'bishu'));
 
   function itemHtml(inst) {
     const ev = inst.ev;
-    const bar = ev.tags.map((t) => `<span style="background:${esc(tag(t).color)}"></span>`).join('');
-    const time = ev.allDay ? 'All day' : S.fmtTime(ev.start);
+    const n = nowLocal();
+    const past = inst.date === n.date && !ev.allDay && toMin(ev.end || ev.start) + (ev.end ? 0 : 60) <= n.minutes;
     const badges = [];
     if (isParent() && ev.pendingDelete) badges.push('<span class="badge cancel">Cancel?</span>');
     else if (isParent() && ev.draft) badges.push('<span class="badge draft">Draft</span>');
@@ -197,10 +279,16 @@
         if (sb[c.sub] === 'not-seen') badges.push(`<span class="badge unseen">${esc(c.name)} hasn't seen</span>`);
       }
     }
-    const meta = [ev.tags.map(tagLabel).join(', '), ev.location ? esc(ev.location) : ''].filter(Boolean).join(' · ');
-    return `<button class="item" data-act="open" data-id="${esc(ev.id)}" data-date="${esc(inst.date)}">
-      <span class="bar">${bar}</span><span class="time">${esc(time)}</span>
-      <span class="main"><div class="title">${esc(ev.title)}</div><div class="meta">${esc(meta)} ${badges.join('')}</div></span></button>`;
+    const meta = [ev.tags.map(tagLabel).join(', '), ev.location || ''].filter(Boolean).map(esc).join(' · ');
+    const time = ev.allDay ? '<span class="time">All day</span>'
+      : `<span class="time">${esc(S.fmtTime(ev.start))}${ev.end ? `<span class="end">${esc(S.fmtTime(ev.end))}</span>` : ''}</span>`;
+    return `<button class="item ${past ? 'past' : ''}" style="--c:${esc(tag(ev.tags[0]).color)}" data-act="open" data-id="${esc(ev.id)}" data-date="${esc(inst.date)}">
+      ${faces(ev, 40)}<span class="main"><div class="title">${esc(ev.title)}</div><div class="meta"><span>${meta}</span>${badges.join('')}</div></span>${time}</button>`;
+  }
+  function dayHead(d) {
+    const t = today();
+    const label = d === t ? 'Today' : d === C.addDays(t, 1) ? 'Tomorrow' : null;
+    return `<div class="day-head ${d === t ? 'today' : ''}"><span class="d">${esc(label || S.fmtDate(d, true))}</span>${label ? `<span class="sub">${esc(S.fmtDate(d, true))}</span>` : ''}</div>`;
   }
 
   function upcomingView() {
@@ -212,12 +300,9 @@
       if (!days.has(d)) days.set(d, []);
       days.get(d).push(i);
     }
-    let html = filters();
-    if (!days.size) html += `<div class="empty">Nothing in the next two months${st.filter ? ' for ' + esc(tagLabel(st.filter)) : ''}.<br>Tap + to add something.</div>`;
-    for (const [d, list] of days) {
-      const label = d === t ? 'Today' : d === C.addDays(t, 1) ? 'Tomorrow' : S.fmtDate(d, true);
-      html += `<div class="day-head ${d === t ? 'today' : ''}">${esc(label)}</div><div class="card">${list.map(itemHtml).join('')}</div>`;
-    }
+    let html = '';
+    if (!days.size) html += `<div class="empty"><b>All clear</b>Nothing in the next two months${st.filter ? ' for ' + esc(tagLabel(st.filter)) : ''}. Tap + to add something.</div>`;
+    for (const [d, list] of days) html += dayHead(d) + `<div class="card">${list.map(itemHtml).join('')}</div>`;
     return html;
   }
 
@@ -240,11 +325,11 @@
     }
     const dayList = insts.filter((x) => C.covers(x, sel));
     const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    return filters() + `<div class="month-nav"><button class="icon-btn" data-act="month" data-step="-1" aria-label="Previous month">${icon('left')}</button>
+    return `<div class="month-nav"><button class="icon-btn" data-act="month" data-step="-1" aria-label="Previous month">${icon('left')}</button>
       <h2>${esc(monthName)}</h2><button class="btn small" data-act="month" data-step="0">Today</button>
       <button class="icon-btn" data-act="month" data-step="1" aria-label="Next month">${icon('right')}</button></div>
       <div class="grid">${cells}</div>
-      <div class="day-head ${sel === t ? 'today' : ''}">${esc(S.fmtDate(sel, true))}</div>
+      ${dayHead(sel)}
       ${dayList.length ? `<div class="card">${dayList.map(itemHtml).join('')}</div>` : '<div class="empty">Nothing on this day.</div>'}`;
   }
 
@@ -261,8 +346,19 @@
 
     let parent = '';
     if (isParent()) {
+      const row = (key, thumb, name, who) => {
+        const has = !!st.photos[key];
+        return `<div class="photo-row">${thumb}<span class="name">${esc(name)}${who ? `<span class="who">${esc(who)}</span>` : ''}</span>
+          <button class="btn small" data-act="photo-pick" data-key="${esc(key)}">${has ? 'Change' : 'Add photo'}</button>
+          ${has ? `<button class="btn small danger" data-act="photo-remove" data-key="${esc(key)}" aria-label="Remove photo for ${esc(name)}">Remove</button>` : ''}</div>`;
+      };
+      const cover = `<span class="cover-thumb" style="${esc(heroPattern())}">${st.photos.cover ? `<img src="${esc(st.photos.cover)}" alt="">` : ''}</span>`;
+      parent += `<div class="section"><h2>Photos</h2><p>Each face shows on that person's events. Everyone sees them; only you and ${esc(st.data.members.filter((m) => m.role === 'parent' && m.sub !== st.data.me.sub).map((m) => m.name).join(', ') || 'the other parent')} can change them.${api.preview ? ' In this preview, photos you add stay on this page only.' : ''}</p>
+        <div class="card">${row('cover', cover, 'Across the top', 'A wide family photo works best')}
+        ${tags().map((t) => row(t.id, t.id === 'kids' && !photoSrc('kids') ? faces({ tags: ['kids'] }, 48) : av(t.id, 48), tagLabel(t.id), t.id === 'sabrina' && !st.photos.sabrina ? 'Drawn avatar for now' : '')).join('')}</div>
+        <input type="file" id="p-file" accept="image/*" hidden></div>`;
       const hu = (st.data.group.settings && st.data.group.settings.headsUp) || 60;
-      parent = `<div class="section"><h2>Who events are for</h2><p>Claude reads these notes to file things under the right person.</p>
+      parent += `<div class="section"><h2>Who events are for</h2><p>Claude reads these notes to file things under the right person.</p>
         <form data-form="tags"><div class="card">${tags().map((t) => `<div class="tag-edit"><div class="row2"><input class="input" name="label:${esc(t.id)}" value="${esc(t.label)}" aria-label="Name for ${esc(t.label)}" maxlength="40">
           <input class="input" type="color" name="color:${esc(t.id)}" value="${esc(t.color)}" aria-label="Color" style="max-width:64px;padding:4px"></div>
           <textarea class="input" name="note:${esc(t.id)}" aria-label="Note for Claude about ${esc(t.label)}" style="min-height:60px;margin-top:6px">${esc(t.note || '')}</textarea></div>`).join('')}</div>
@@ -294,7 +390,7 @@
     const first = $sheet.querySelector('[autofocus]');
     if (first) first.focus();
   }
-  const head = (title) => `<div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">${icon('close')}</button></div>`;
+  const head = (title, lead) => `<div class="sheet-head">${lead || ''}<h2>${esc(title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">${icon('close')}</button></div>`;
 
   function detailSheet(s) {
     const ev = byId(s.id);
@@ -316,10 +412,10 @@
     const status = isParent() && ev.pendingDelete ? '<div class="banner warn" style="margin-top:0">Claude thinks this is cancelled. It stays on everyone\'s calendar until you say yes.</div>'
       : isParent() && ev.draft ? '<div class="banner" style="margin-top:0">Draft from Claude. Everyone already sees it; approve once it looks right.</div>' : '';
     const before = isParent() && ev.draft && ev.before ? kv('Was', esc(S.fmtWhen(Object.assign({}, ev, ev.before)))) : '';
-    return head(ev.title) + status +
+    return head(ev.title, faces(ev)) + status +
       kv('When', esc(S.fmtWhen(ev, date))) +
       kv('Repeats', esc(S.fmtRepeat(ev))) + before +
-      kv('For', ev.tags.map((t) => `<span class="chip"><span class="dot" style="background:${esc(tag(t).color)}"></span>${esc(tagLabel(t))}</span>`).join(' ')) +
+      kv('For', ev.tags.map((t) => `<span class="chip">${av(t)}${esc(tagLabel(t))}</span>`).join(' ')) +
       kv('Where', esc(ev.location)) + kv('Notes', esc(ev.notes)) +
       kv('Heads-up', esc(ev.headsUp == null ? 'None' : (ev.allDay ? 'At 7 AM that day' : S.fmtMinutes(ev.headsUp) + ' before'))) +
       kv('Added by', esc(by) + (ev.source === 'claude' ? ' with Claude' : '')) +
@@ -336,7 +432,7 @@
       { title: '', date: s.date || t, allDay: false, start: nextHalfHour(), end: '', tags: isParent() ? [] : [], repeat: null, location: '', notes: '',
         headsUp: (st.data.group.settings && st.data.group.settings.headsUp) || 60 });
     const allowed = tags().filter((x) => isParent() || x.forCaregiver);
-    const tagChips = allowed.map((x) => `<button type="button" class="chip" data-act="tag" data-tag="${esc(x.id)}" aria-pressed="${(d.tags || []).includes(x.id)}"><span class="dot" style="background:${esc(x.color)}"></span>${esc(tagLabel(x.id))}</button>`).join('');
+    const tagChips = allowed.map((x) => `<button type="button" class="chip" data-act="tag" data-tag="${esc(x.id)}" aria-pressed="${(d.tags || []).includes(x.id)}">${av(x.id)}${esc(tagLabel(x.id))}</button>`).join('');
     const freq = (d.repeat && d.repeat.freq) || 'none';
     const freqOpts = [['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week'], ['biweekly', 'Every other week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
     const hu = d.headsUp === undefined ? 60 : d.headsUp;
@@ -443,6 +539,26 @@
     renderSheet();
   }
 
+  // Crops to a square face (or a wide cover), small enough to keep on every phone.
+  async function savePhoto(key, file) {
+    if (!file.type.startsWith('image/')) { toast('Pick a photo'); return; }
+    try {
+      const img = await new Promise(async (res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = await readAsDataUrl(file); });
+      const cover = key === 'cover';
+      const W = cover ? 1200 : 320, H = cover ? 675 : 320;
+      const k = Math.max(W / img.width, H / img.height);
+      const w = W / k, h = H / k;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      // Faces sit in the upper part of most photos, so crop portraits from a little above the middle.
+      c.getContext('2d').drawImage(img, (img.width - w) / 2, (img.height - h) * (cover ? 0.4 : 0.3), w, h, 0, 0, W, H);
+      let q = 0.82, data = c.toDataURL('image/jpeg', q);
+      while (data.length > 340000 && q > 0.4) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+      await api.setPhoto(st.gid, key, data);
+      toast('Photo saved');
+      await refresh();
+    } catch (e) { e && e.status ? fail(e) : toast("Couldn't read that photo"); }
+  }
+
   /* ---------- alerts on this phone ---------- */
   const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -540,6 +656,13 @@
       case 'choose': s.options[Number(el.dataset.i)].run(); return;
       case 'tag': el.setAttribute('aria-pressed', el.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); return;
       case 'attach': document.getElementById('a-file').click(); return;
+      case 'photo-pick': st.photoKey = el.dataset.key; document.getElementById('p-file').click(); return;
+      case 'photo-remove': {
+        const key = el.dataset.key;
+        openSheet({ type: 'choose', title: 'Remove this photo?', text: 'It goes for everyone. You can add another any time.', options: [
+          { label: 'Remove', style: 'danger', run: async () => { closeSheet(); try { await api.setPhoto(st.gid, key, null); toast('Removed'); await refresh(); } catch (e) { fail(e); } } }] });
+        return;
+      }
       case 'unattach': s.files.splice(Number(el.dataset.i), 1); renderSheet(); return;
       case 'signin-mode': st.signin = el.dataset.mode; st.error = ''; render(); return;
       case 'signout': await api.signOut(); localStorage.removeItem('fc.push'); st.me = null; st.data = null; st.signin = 'signin'; render(); return;
@@ -628,6 +751,7 @@
   });
   document.addEventListener('change', (e) => {
     if (e.target.id === 'a-file') { addFiles(Array.from(e.target.files)); e.target.value = ''; return; }
+    if (e.target.id === 'p-file') { const f = e.target.files[0]; e.target.value = ''; if (f && st.photoKey) savePhoto(st.photoKey, f); return; }
     if (e.target.dataset.act === 'allday' || e.target.dataset.act === 'freq') reshapeEdit(e.target.form);
   });
   document.addEventListener('submit', (e) => {

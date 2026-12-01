@@ -190,3 +190,21 @@ test('zonedToMs handles daylight saving', () => {
   assert.equal(new Date(S.zonedToMs('2027-03-14', '09:00', 'America/Chicago')).toISOString(), '2027-03-14T14:00:00.000Z');
   assert.equal(new Date(S.zonedToMs('2026-12-01', '09:00', 'America/Chicago')).toISOString(), '2026-12-01T15:00:00.000Z');
 });
+
+test('photos: parents set faces and the family photo, everyone sees them', async () => {
+  const { svc } = await setup();
+  const jpg = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+  await assert.rejects(svc.setPhoto(SAB, 'home', 'jishu', jpg), /only/i);
+  await assert.rejects(svc.setPhoto(NIL, 'home', 'nobody', jpg), /Unknown photo/);
+  await assert.rejects(svc.setPhoto(NIL, 'home', 'jishu', 'data:text/html;base64,PGI+'), /not a photo/);
+  await assert.rejects(svc.setPhoto(NIL, 'home', 'jishu', 'data:image/jpeg;base64,' + 'A'.repeat(400000)), /too big/);
+  const r = await svc.setPhoto(NIL, 'home', 'jishu', jpg);
+  await svc.setPhoto(MAR, 'home', 'cover', jpg);
+  const b = await svc.bootstrap(SAB, 'home');
+  assert.deepEqual(Object.keys(b.photos).sort(), ['cover', 'jishu']);
+  assert.equal(b.photos.jishu, r.v);
+  const p = await svc.getPhotos(SAB, 'home');
+  assert.equal(p.photos.jishu.data, jpg);
+  await svc.setPhoto(NIL, 'home', 'jishu', null);
+  assert.deepEqual(Object.keys((await svc.bootstrap(NIL, 'home')).photos), ['cover']);
+});

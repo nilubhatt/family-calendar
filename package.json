@@ -17,6 +17,6 @@
     "@aws-sdk/client-ssm": "^3.1181.0",
     "@aws-sdk/lib-dynamodb": "^3.1181.0",
     "aws-jwt-verify": "^5.2.1",
-    "web-push": "^4.0.0"
+    "web-push": "^3.6.7"
   }
 }

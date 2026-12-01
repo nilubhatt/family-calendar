@@ -68,6 +68,7 @@ Each of you gets an email titled **Your Family Calendar sign-in** with a tempora
 - **Android (Chrome):** open the AppUrl, sign in and pick your own password, then menu ⋮ → **Add to Home screen** (or **Install app**).
 - **iPhone (Sabrina, Safari only):** open the AppUrl in Safari, tap **Share → Add to Home Screen**, then open the calendar from the Home Screen icon and sign in. Alerts only work when it's opened from the Home Screen.
 - On each phone, open **Settings** in the app and tap **Turn on alerts**, then allow notifications.
+- **Photos:** the preview's photos aren't carried over. Nil or Marian adds them once in **Settings → Photos** (a wide family photo for the top, then one per person); everyone sees them after that.
 
 ## Updating later
 

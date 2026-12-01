@@ -9,6 +9,11 @@ Parameters:
   Parent2Name: { Type: String, Default: Marian }
   CaregiverEmail: { Type: String, Default: '', Description: "Sabrina's email (gets a sign-in invite)" }
   CaregiverName: { Type: String, Default: Sabrina }
+  CaregiverSignInName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[a-z0-9]*$'
+    Description: "If Sabrina has no email: the name she signs in with (lowercase, like sabrina). No email is sent; a parent sets her password."
   TimeZone: { Type: String, Default: America/Chicago }
   ClaudeKeyParameterName:
     Type: String
@@ -19,6 +24,7 @@ Parameters:
 Conditions:
   HasParent2: !Not [!Equals [!Ref Parent2Email, '']]
   HasCaregiver: !Not [!Equals [!Ref CaregiverEmail, '']]
+  HasCaregiverName: !And [!Not [!Equals [!Ref CaregiverSignInName, '']], !Equals [!Ref CaregiverEmail, '']]
 
 Resources:
   Table:
@@ -101,6 +107,17 @@ Resources:
         - { Name: email, Value: !Ref CaregiverEmail }
         - { Name: email_verified, Value: 'true' }
         - { Name: name, Value: !Ref CaregiverName }
+  CaregiverNameUser:               # signs in with a plain name; .invalid can never receive mail, and nothing is sent
+    Type: AWS::Cognito::UserPoolUser
+    Condition: HasCaregiverName
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: !Sub '${CaregiverSignInName}@home.invalid'
+      MessageAction: SUPPRESS
+      UserAttributes:
+        - { Name: email, Value: !Sub '${CaregiverSignInName}@home.invalid' }
+        - { Name: email_verified, Value: 'true' }  # lets the name work for sign-in; nothing is ever sent there
+        - { Name: name, Value: !Ref CaregiverName }
 
   AppFunction:
     Type: AWS::Serverless::Function
@@ -124,7 +141,7 @@ Resources:
           PARENT1_NAME: !Ref Parent1Name
           PARENT2_EMAIL: !Ref Parent2Email
           PARENT2_NAME: !Ref Parent2Name
-          CAREGIVER_EMAIL: !Ref CaregiverEmail
+          CAREGIVER_EMAIL: !If [HasCaregiverName, !Sub '${CaregiverSignInName}@home.invalid', !Ref CaregiverEmail]
           CAREGIVER_NAME: !Ref CaregiverName
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }

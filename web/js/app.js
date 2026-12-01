@@ -216,15 +216,15 @@
         <p class="who">At least 8 characters, with a number.</p>${err}${btn('Save and sign in')}</form>`;
     } else if (m === 'forgot') {
       body = `<h1>Reset password</h1><p>We'll email you a code.</p>
-        <form data-form="forgot"><div class="field"><label for="em">Email</label><input class="input" id="em" name="email" type="email" autocomplete="username" value="${esc(st.signinEmail)}" required></div>${err}${btn('Email me a code')}</form>
+        <form data-form="forgot"><div class="field"><label for="em">Email</label><input class="input" id="em" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(st.signinEmail)}" required></div>${err}${btn('Email me a code')}</form>
         <div class="actions"><button class="btn" data-act="signin-mode" data-mode="signin">Back</button></div>`;
     } else if (m === 'reset') {
       body = `<h1>Enter the code</h1><p>Check your email for the code.</p>
         <form data-form="reset"><div class="field"><label for="code">Code</label><input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required></div>
         <div class="field"><label for="pw2">New password</label><input class="input" id="pw2" name="pw" type="password" autocomplete="new-password" required minlength="8"></div>${err}${btn('Save password')}</form>`;
     } else {
-      body = `<h1>Family calendar</h1><p>Sign in with the email and password from your invite.</p>
-        <form data-form="signin"><div class="field"><label for="em">Email</label><input class="input" id="em" name="email" type="email" autocomplete="username" value="${esc(st.signinEmail)}" required></div>
+      body = `<h1>Family calendar</h1><p>Sign in with the email or name and the password you were given.</p>
+        <form data-form="signin"><div class="field"><label for="em">Email or name</label><input class="input" id="em" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(st.signinEmail)}" required></div>
         <div class="field"><label for="pw">Password</label><input class="input" id="pw" name="pw" type="password" autocomplete="current-password" required></div>${err}${btn('Sign in')}</form>
         <div class="actions"><button class="btn" data-act="signin-mode" data-mode="forgot">Forgot password</button></div>`;
     }

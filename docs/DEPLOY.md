@@ -82,15 +82,22 @@ sam deploy
 
 Your events are kept.
 
-### Adding Sabrina if her email was left blank
+### Adding Sabrina without an email
 
-Run this in the project folder, with her real email in place of the example. It repeats the other answers because `sam deploy` replaces all of them at once:
+She can sign in with just a name. In the project folder, add her name to the saved answers and deploy:
 
 ```
-sam deploy --parameter-overrides Parent1Email=NIL_EMAIL Parent1Name=Nil Parent2Email=MARIAN_EMAIL Parent2Name=Marian CaregiverEmail=sabrina@example.com CaregiverName=Sabrina TimeZone=America/Chicago ClaudeKeyParameterName=/family-calendar/anthropic-api-key
+sed -i 's/^parameter_overrides = "\(.*\)"$/parameter_overrides = "\1 CaregiverSignInName=\\"sabrina\\""/' samconfig.toml
+sam deploy
 ```
 
-Type `y` at the change list. She gets the same sign-in email, and the calendar adds her as the nanny the first time she signs in.
+Type `y` at the change list (it adds one user). No email is sent. Then set her password yourself (at least 8 characters with a number), typing it in place of NEW_PASSWORD:
+
+```
+aws cognito-idp admin-set-user-password --user-pool-id POOL_ID --username sabrina@home.invalid --permanent --password 'NEW_PASSWORD'
+```
+
+She signs in with **sabrina** and that password. If she forgets it, run the same command with a new one.
 
 ## If something goes wrong
 

@@ -71,10 +71,14 @@
   }
   const g = (gid) => 'groups/' + encodeURIComponent(gid);
 
+  // Sabrina has no email: she signs in with a plain name, kept in Cognito as name@home.invalid (a domain that can never get mail).
+  const login = (s) => { s = String(s || '').trim(); return s.includes('@') ? s : s.toLowerCase() + '@home.invalid'; };
+
   window.FCapi = {
     preview: false,
     async session() { return { signedIn: !!(auth && (await idToken())), email: auth && auth.email }; },
     async signIn(email, password) {
+      email = login(email);
       const r = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: email.trim(), PASSWORD: password } });
       if (r.ChallengeName === 'NEW_PASSWORD_REQUIRED') { pending = { email: email.trim(), session: r.Session }; return { challenge: 'NEW_PASSWORD' }; }
       keep(r.AuthenticationResult, email.trim());
@@ -87,7 +91,10 @@
       pending = null;
       return { ok: true };
     },
-    async forgot(email) { await cognito('ForgotPassword', { Username: email.trim() }); },
+    async forgot(email) {
+      if (!String(email || '').includes('@')) throw new Error('Ask Nil or Marian to reset your password.');
+      await cognito('ForgotPassword', { Username: email.trim() });
+    },
     async confirmForgot(email, code, password) { await cognito('ConfirmForgotPassword', { Username: email.trim(), ConfirmationCode: code.trim(), Password: password }); },
     async signOut() {
       try { if (auth && auth.refresh) await cognito('RevokeToken', { Token: auth.refresh }); } catch (e) { /* signed out locally anyway */ }
